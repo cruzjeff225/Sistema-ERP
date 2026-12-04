@@ -9,14 +9,13 @@ import ConfirmDialog from '../components/base/ConfirmDialog.vue';
 import PageHeader from '../components/base/PageHeader.vue';
 import SearchField from '../components/base/SearchField.vue';
 import SearchableSelect from '../components/base/SearchableSelect.vue';
-import CardPaymentDrawer from '../components/sales/CardPaymentDrawer.vue';
 import { useUnsavedChanges } from '../composables/useUnsavedChanges';
 import { activeCompanyId } from '../services/company-context';
 import { salesApi, type SalesCatalogs, type SellableProduct } from '../services/sales.service';
 import { useFeedbackStore } from '../stores/feedback.store';
 import { getApiErrorMessage } from '../utils/api-error';
 import { money, quantity as units } from '../utils/inventory-format';
-import { cartTotals, lineAmounts } from '../utils/sales-format';
+import { cardBrands, cartTotals, lineAmounts } from '../utils/sales-format';
 
 type Line = { product: SellableProduct; quantity: number };
 type Method = 'CASH' | 'CARD' | 'TRANSFER';
@@ -26,10 +25,7 @@ const catalogs = ref<SalesCatalogs>({ branches: [], customers: [], categories: [
 const branchId = ref(0), products = ref<SellableProduct[]>([]), cart = ref<Line[]>([]), search = ref('');
 const loading = ref(false), saving = ref(false), error = ref(''), saleError = ref('');
 const customerId = ref(0), customerName = ref('');
-const payment = reactive({ method: 'CASH' as Method, received: '', reference: '' });
-const cardOpen = ref(false);
-// Del formulario de tarjeta solo se conservan la marca y los últimos 4 dígitos.
-let card = { cardBrand: '', cardLast4: '' };
+const payment = reactive({ method: 'CASH' as Method, received: '', cardBrand: cardBrands[0]!, cardLast4: '', reference: '' });
 // Un reintento de la misma venta reutiliza la referencia: el servidor no la registra dos veces.
 let requestId = crypto.randomUUID(), version = 0, registered = false;
 const methods = [{ id: 'CASH', label: 'Efectivo', icon: Banknote }, { id: 'CARD', label: 'Tarjeta', icon: CreditCard }, { id: 'TRANSFER', label: 'Transferencia', icon: Landmark }] as const;
@@ -44,15 +40,11 @@ const customerOptions = computed(() => [{ id: 0, label: 'Consumidor final', desc
 const totals = computed(() => cartTotals(cart.value.map(line => ({ price: line.product.price!, quantity: line.quantity, percent: line.product.campaign?.percent ?? 0 }))));
 const change = computed(() => Number(payment.received || 0) - totals.value.total);
 const invalidLine = computed(() => cart.value.some(line => !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > Number(line.product.available)));
-const cartProblem = computed(() => {
+const missing = computed(() => {
   if (!cart.value.length) return 'Agregue al menos un producto.';
   if (invalidLine.value) return 'Revise las cantidades: deben ser enteras y no superar la existencia.';
-  return '';
-});
-const holder = computed(() => catalogs.value.customers.find(item => item.id === customerId.value)?.name ?? (customerName.value.trim() || 'Consumidor final'));
-const missing = computed(() => {
-  if (cartProblem.value) return cartProblem.value;
   if (payment.method === 'CASH' && (payment.received === '' || change.value < -0.001)) return 'El efectivo recibido debe cubrir el total.';
+  if (payment.method === 'CARD' && !/^\d{4}$/.test(payment.cardLast4)) return 'Escriba los últimos 4 dígitos de la tarjeta.';
   if (payment.method === 'TRANSFER' && !payment.reference.trim()) return 'Escriba el número de referencia.';
   return '';
 });
@@ -88,18 +80,7 @@ function changeBranch(id: number) {
   void loadProducts();
 }
 
-function chooseMethod(method: Method) {
-  payment.method = method; saleError.value = '';
-  cardOpen.value = method === 'CARD';
-}
-function closeCard() { cardOpen.value = false; saleError.value = ''; payment.method = 'CASH'; }
-function payWithCard(data: typeof card) { card = data; void register(); }
-function submit() {
-  if (payment.method === 'CARD') { saleError.value = ''; cardOpen.value = true; return; }
-  void register();
-}
-
-async function register() {
+async function submit() {
   if (saving.value || missing.value) return;
   saving.value = true; saleError.value = '';
   try {
@@ -108,7 +89,7 @@ async function register() {
       customerId: customerId.value || undefined, customerName: customerId.value ? undefined : customerName.value.trim() || undefined,
       lines: cart.value.map(line => ({ productId: line.product.id, quantity: line.quantity })),
       payment: payment.method === 'CASH' ? { method: 'CASH', receivedAmount: Number(payment.received) }
-        : payment.method === 'CARD' ? { method: 'CARD', ...card }
+        : payment.method === 'CARD' ? { method: 'CARD', cardBrand: payment.cardBrand, cardLast4: payment.cardLast4 }
           : { method: 'TRANSFER', reference: payment.reference.trim() },
       expectedTotal: totals.value.total,
     });
@@ -202,7 +183,7 @@ onBeforeUnmount(() => { version++; });
           <fieldset class="space-y-3 border-t border-border/70 pt-4" :disabled="saving">
             <legend class="mb-2 text-sm font-semibold">Método de pago</legend>
             <div class="grid grid-cols-3 gap-2">
-              <button v-for="method in methods" :key="method.id" type="button" :aria-pressed="payment.method === method.id" class="flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-xs font-medium" :class="payment.method === method.id ? 'border-accent bg-accent-soft text-fg' : 'border-border text-muted-fg hover:text-fg'" @click="chooseMethod(method.id)">
+              <button v-for="method in methods" :key="method.id" type="button" :aria-pressed="payment.method === method.id" class="flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-xs font-medium" :class="payment.method === method.id ? 'border-accent bg-accent-soft text-fg' : 'border-border text-muted-fg hover:text-fg'" @click="payment.method = method.id; saleError = ''">
                 <component :is="method.icon" class="h-5 w-5" />{{ method.label }}
               </button>
             </div>
@@ -210,17 +191,22 @@ onBeforeUnmount(() => { version++; });
               <label class="block text-sm font-medium">Efectivo recibido<input v-model="payment.received" type="number" min="0" step="0.01" inputmode="decimal" class="field-control" /></label>
               <p v-if="payment.received !== '' && cart.length" class="text-sm font-medium" :class="change < -0.001 ? 'text-danger' : 'text-fg'">{{ change < -0.001 ? `Faltan ${money(-change)}` : `Cambio: ${money(change)}` }}</p>
             </template>
-            <p v-else-if="payment.method === 'CARD'" class="text-xs leading-5 text-muted-fg">Pago simulado: los datos de la tarjeta se piden en un panel aparte.</p>
+            <template v-else-if="payment.method === 'CARD'">
+              <p class="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-5">Pago <strong>simulado</strong>: no se cobra dinero real. No escriba el número completo, la fecha ni el código de seguridad. Termine en 0000 para probar un rechazo.</p>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="text-sm font-medium">Marca<select v-model="payment.cardBrand" class="field-control"><option v-for="brand in cardBrands" :key="brand">{{ brand }}</option></select></label>
+                <label class="text-sm font-medium">Últimos 4 dígitos<input v-model="payment.cardLast4" inputmode="numeric" maxlength="4" pattern="\d{4}" autocomplete="off" class="field-control" /></label>
+              </div>
+            </template>
             <label v-else class="block text-sm font-medium">Número de referencia<input v-model="payment.reference" maxlength="60" class="field-control" autocomplete="off" /></label>
           </fieldset>
 
-          <p v-if="saleError && !cardOpen" role="alert" class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{{ saleError }}</p>
+          <p v-if="saleError" role="alert" class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{{ saleError }}</p>
           <p v-else-if="missing && cart.length" class="text-xs text-muted-fg">{{ missing }}</p>
-          <AppButton type="submit" class="w-full justify-center" :disabled="saving || !!missing">{{ saving ? 'Registrando…' : payment.method === 'CARD' ? `Pagar con tarjeta ${money(totals.total)}` : `Cobrar y entregar ${money(totals.total)}` }}</AppButton>
+          <AppButton type="submit" class="w-full justify-center" :disabled="saving || !!missing">{{ saving ? 'Registrando…' : `Cobrar y entregar ${money(totals.total)}` }}</AppButton>
         </form>
       </div>
     </div>
-    <CardPaymentDrawer v-if="cardOpen" :total="totals.total" :holder="holder" :busy="saving" :error="saleError" :blocked="cartProblem" @pay="payWithCard" @close="closeCard" @edited="saleError = ''" />
     <ConfirmDialog v-if="leaving" title="Salir de la venta" description="La venta no se ha cobrado: los productos agregados se perderán." @close="resolveLeave(false)" @confirm="resolveLeave(true)" />
   </AdminLayout>
 </template>
