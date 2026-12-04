@@ -2,7 +2,6 @@ export const paymentLabels: Record<string, string> = { CASH: 'Efectivo', CARD: '
 export const saleStatusLabels: Record<string, string> = { COMPLETED: 'Completada', VOIDED: 'Anulada' };
 export const campaignStateLabels: Record<string, string> = { RUNNING: 'Vigente', SCHEDULED: 'Programada', ENDED: 'Finalizada', INACTIVE: 'Desactivada' };
 export const campaignScopeLabels: Record<string, string> = { ALL: 'Todos los productos', CATEGORY: 'Por categoría', PRODUCTS: 'Productos elegidos' };
-export const cardBrands = ['Visa', 'Mastercard', 'American Express'];
 
 // Los importes se calculan en centavos enteros, con el mismo redondeo que el servidor, para que el total coincida.
 const cents = (value: string | number) => Math.round(Number(value) * 100);
