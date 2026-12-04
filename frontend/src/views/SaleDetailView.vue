@@ -61,7 +61,7 @@ onBeforeUnmount(() => { version++; });
       <p v-else-if="!sale" role="status" class="py-10 text-sm text-muted-fg">Cargando venta…</p>
       <template v-else>
         <div class="flex items-center gap-3"><AppBadge :variant="sale.status === 'VOIDED' ? 'danger' : 'success'">{{ saleStatusLabels[sale.status] ?? sale.status }}</AppBadge><span v-if="sale.status === 'COMPLETED'" class="text-sm text-muted-fg">Cobrada y entregada.</span></div>
-        <p v-if="sale.status === 'VOIDED'" class="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm leading-6">Anulada por {{ sale.voidedByName }} el {{ dateTime(sale.voidedAt!) }}. Motivo: {{ sale.voidReason }}. El pago quedó revertido y la mercancía volvió a su lote.</p>
+        <p v-if="sale.status === 'VOIDED'" class="rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm leading-6">Anulada por {{ sale.voidedByName }} el {{ dateTime(sale.voidedAt!) }} · Motivo: {{ sale.voidReason }}. El pago quedó revertido y la mercancía volvió a su lote.</p>
         <div class="rounded-2xl border border-border/70 bg-surface p-5 sm:p-8"><SaleReceipt :sale="sale" /></div>
         <Teleport to="body"><div class="print-receipt"><SaleReceipt :sale="sale" /></div></Teleport>
       </template>
