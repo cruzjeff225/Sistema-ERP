@@ -6,7 +6,7 @@ const item = (label: string) => navigationGroups.flatMap(group => group.items).f
 
 test('cada módulo del menú lleva sus páginas debajo', () => {
   assert.deepEqual(item('Compras').sections!.map(section => section.label), ['Seguimiento', 'Solicitudes', 'Cotizaciones', 'Órdenes de compra', 'Recepciones', 'Retaceo y costos', 'Proveedores']);
-  assert.deepEqual(item('Ventas').sections!.map(section => section.label), ['Clientes']);
+  assert.deepEqual(item('Ventas').sections!.map(section => section.label), ['Nueva venta', 'Historial de ventas', 'Precios y ganancias', 'Campañas', 'Clientes']);
   assert.ok(item('Operaciones').sections!.some(section => section.label === 'Bodega'));
   assert.ok(item('Configuración').sections!.some(section => section.label === 'Usuarios'));
   assert.equal(item('Inicio').sections, undefined);

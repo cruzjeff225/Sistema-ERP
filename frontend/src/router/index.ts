@@ -23,6 +23,11 @@ const router = createRouter({
   },
   routes: [
     { path: salesRoute, name: 'sales', component: () => import('../views/SalesView.vue'), meta: { permissionsAny: salesPermissions } },
+    { path: '/sales/new', name: 'sale-new', component: () => import('../views/NewSaleView.vue'), meta: { permission: 'sales.create' } },
+    { path: '/sales/history', name: 'sales-history', component: () => import('../views/SalesHistoryView.vue'), meta: { permission: 'sales.view' } },
+    { path: '/sales/history/:id(\\d+)', name: 'sale-detail', component: () => import('../views/SaleDetailView.vue'), meta: { permission: 'sales.view' } },
+    { path: '/sales/prices', name: 'sales-prices', component: () => import('../views/SalePricesView.vue'), meta: { permission: 'sales.prices.view' } },
+    { path: '/sales/campaigns', name: 'sales-campaigns', component: () => import('../views/CampaignsView.vue'), meta: { permission: 'sales.campaigns.manage' } },
     { path: '/sales/customers', name: 'customers', component: () => import('../views/CustomersView.vue'), meta: { permission: 'customers.view' } },
     { path: '/customers', redirect: to => ({ path: '/sales/customers', query: to.query, hash: to.hash }) },
     { path: myPendingRoute, name: 'my-pending', component: () => import('../views/MyPendingView.vue'), meta: { permission: 'purchases.view' } },

@@ -5,8 +5,8 @@ export const movementLabels: Record<string, string> = {
 
 /** Las devoluciones aceptadas se registran desde el detalle del lote (RN-INV-012). */
 export const returnsEnabled = true;
-/** Las ventas dependen del módulo de Ventas, que todavía no existe: no se ofrece filtrarlas. Al habilitarlo basta cambiar este valor. */
-export const salesModuleEnabled = false;
+/** El módulo de Ventas ya registra salidas: se pueden filtrar en el Kardex. */
+export const salesModuleEnabled = true;
 /** Tipos que se ofrecen como filtro; los movimientos ya registrados de cualquier tipo siguen mostrándose con su etiqueta. */
 export const movementFilterLabels: Record<string, string> = Object.fromEntries(Object.entries(movementLabels).filter(([type]) => (type !== 'SALE' || salesModuleEnabled) && (type !== 'RETURN' || returnsEnabled)));
 
@@ -49,12 +49,12 @@ export function processLabel(process: { requests: { code: string }[]; consolidat
 }
 
 /** Documento de origen de un movimiento, tal como lo muestra el Kardex. */
-export function referenceLabel(movement: { referenceType: string; referenceId: number | null; reason?: string; lot?: { purchaseItem?: { purchase?: { documentNumber: string } | null } | null } | null }) {
+export function referenceLabel(movement: { referenceType: string; referenceId: number | null; reason?: string; movementType?: string; sale?: { code: string; customerName: string } | null; lot?: { purchaseItem?: { purchase?: { documentNumber: string } | null } | null } | null }) {
   const receipt = movement.lot?.purchaseItem?.purchase?.documentNumber;
   switch (movement.referenceType) {
     case 'purchase_detail': return receipt ? `Recepción ${receipt}` : 'Recepción de compra';
     case 'transfer': return movement.reason || `Traslado ${movement.referenceId ?? ''}`.trim();
-    case 'sale': return `Venta ${movement.referenceId ?? ''}`.trim();
+    case 'sale': return movement.sale ? `${movement.movementType === 'REVERSAL' ? 'Anulación de venta' : 'Venta'} ${movement.sale.code} · ${movement.sale.customerName}` : `Venta ${movement.referenceId ?? ''}`.trim();
     case 'retaceo': return 'Costo final por retaceo';
     case 'adjustment': return 'Ajuste de inventario';
     case 'opening': return 'Saldo inicial del inventario';

@@ -21,8 +21,8 @@ test('todos los tipos de movimiento, estados de lote y de traslado tienen etique
 });
 
 test('las devoluciones se ofrecen, las ventas no hasta que exista el módulo de Ventas, y el saldo inicial tiene su nombre', () => {
-  assert.equal(returnsEnabled, true); assert.equal(salesModuleEnabled, false);
-  assert.ok(movementFilterLabels.RETURN); assert.equal('SALE' in movementFilterLabels, false);
+  assert.equal(returnsEnabled, true); assert.equal(salesModuleEnabled, true);
+  assert.ok(movementFilterLabels.RETURN); assert.ok(movementFilterLabels.SALE);
   for (const type of ['RECEIPT', 'ADJUSTMENT', 'TRANSFER_OUT', 'TRANSFER_IN', 'REVERSAL', 'OPENING']) assert.ok(movementFilterLabels[type], type);
   assert.equal(movementLabels.OPENING, 'Saldo inicial'); assert.ok(movementLabels.SALE, 'lo ya registrado se sigue mostrando');
   assert.equal(referenceLabel({ referenceType: 'opening', referenceId: null }), 'Saldo inicial del inventario');
