@@ -5,6 +5,7 @@ import { companyTransaction } from '../../common/services/company-transaction';
 import { PrismaService } from '../../infrastructure/database/prisma/prisma.service';
 import { AuditService } from '../audit/application/services/audit.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { DteService } from './dte/dte.service';
 import { AssignPriceDto, CampaignDto, CreateSaleDto, PriceQueryDto, SaleQueryDto, SellableQueryDto, VoidSaleDto } from './sales.dto';
 import { bestCampaign, campaignEnd, campaignStart, lineAmounts, money, PaymentError, priceFromCost, saleCode, saleTotals, settlePayment } from './sales-math';
 
@@ -21,7 +22,7 @@ const saleInclude = {
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly inventory: InventoryService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly dte: DteService) {}
 
   // ---------------------------------------------------------------- consultas de apoyo
 
@@ -256,6 +257,7 @@ export class SalesService {
         if (!movement) throw new ConflictException('La referencia ya fue usada para otra entrega');
         await tx.saleItem.update({ where: { id: item.id }, data: { unitCost: movement.unitCost } });
       }
+      await this.dte.issueWithin(tx, companyId, sale.id);
       await this.audit.record(tx, { controller: 'sales', action: 'CREATE_SALE', recordId: sale.id, modifiedData: { companyId, code, total: totals.total, method: payment.method, branchId: branch.id }, userId });
       return sale.id;
     });

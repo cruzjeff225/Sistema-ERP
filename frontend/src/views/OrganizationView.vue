@@ -91,7 +91,7 @@ const locations = ref<AnyRecord[]>([]);
 const editing = reactive<Record<Level, number | null>>({ companies: null, branches: null, warehouses: null, locations: null, categories: null });
 
 const companyForm = reactive({
-  name: "", commercialName: "", nit: "", nrc: "", commercialLine1: "", address: "",
+  name: "", commercialName: "", nit: "", nrc: "", activityCode: "", commercialLine1: "", address: "",
   departmentId: "", municipalityId: "", districtId: "", phone: "", email: "", webSite: "", logo: "",
 });
 const branchForm = reactive({ companyId: "", name: "", address: "", departmentId: "", municipalityId: "", districtId: "", phone: "", email: "" });
@@ -168,7 +168,7 @@ function apiMessage(error: any, fallback: string) {
 }
 
 function cleanObject(source: Record<string, unknown>) {
-  return organizationPayload(source, ['commercialLine1', 'phone', 'email', 'webSite', 'logo', 'description', 'notes']);
+  return organizationPayload(source, ['activityCode', 'commercialLine1', 'phone', 'email', 'webSite', 'logo', 'description', 'notes']);
 }
 
 function formSnapshot() {
@@ -277,7 +277,7 @@ function drillDown(item: AnyRecord) {
 function resetForm(level = activeLevel.value) {
   editing[level] = null;
   if (level === "companies") {
-    Object.assign(companyForm, { name: "", commercialName: "", nit: "", nrc: "", commercialLine1: "", address: "", phone: "", email: "", webSite: "", logo: "" });
+    Object.assign(companyForm, { name: "", commercialName: "", nit: "", nrc: "", activityCode: "", commercialLine1: "", address: "", phone: "", email: "", webSite: "", logo: "" });
     applyDefaultGeography(companyForm);
   } else if (level === "branches") {
     Object.assign(branchForm, { companyId: activeCompany.value ? String(activeCompany.value.id) : "", name: "", address: "", phone: "", email: "" });
@@ -305,7 +305,7 @@ function editItem(item: AnyRecord) {
   if (saving.value || loading.value) return;
   const level = activeLevel.value;
   editing[level] = item.id;
-  if (level === "companies") Object.assign(companyForm, { name: item.name, commercialName: item.commercialName, nit: item.nit, nrc: item.nrc, commercialLine1: item.commercialLine1 ?? "", address: item.address, departmentId: String(item.departmentId), municipalityId: String(item.municipalityId), districtId: String(item.districtId), phone: item.phone ?? "", email: item.email ?? "", webSite: item.webSite ?? "", logo: item.logo ?? "" });
+  if (level === "companies") Object.assign(companyForm, { name: item.name, commercialName: item.commercialName, nit: item.nit, nrc: item.nrc, activityCode: item.activityCode ?? "", commercialLine1: item.commercialLine1 ?? "", address: item.address, departmentId: String(item.departmentId), municipalityId: String(item.municipalityId), districtId: String(item.districtId), phone: item.phone ?? "", email: item.email ?? "", webSite: item.webSite ?? "", logo: item.logo ?? "" });
   else if (level === "branches") Object.assign(branchForm, { companyId: String(item.companyId), name: item.name, address: item.address, departmentId: String(item.departmentId), municipalityId: String(item.municipalityId), districtId: String(item.districtId), phone: item.phone ?? "", email: item.email ?? "" });
   else if (level === "warehouses") Object.assign(warehouseForm, { branchId: String(item.branchId), categoryId: String(item.categoryId), name: item.name, description: item.description ?? "" });
   else if (level === "locations") {
@@ -543,7 +543,7 @@ onMounted(async () => {
           <fieldset :disabled="saving" class="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
             <div v-if="activeLevel === 'companies'" class="grid gap-4 sm:grid-cols-2">
               <label class="sm:col-span-2"><span class="mb-1.5 block text-sm font-medium text-fg">Logo</span><span class="flex items-center gap-4 rounded-lg border border-dashed border-border p-3"><span class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-secondary text-muted-fg"><img v-if="companyForm.logo" :src="companyForm.logo" alt="Vista previa del logo" class="h-full w-full object-contain" /><ImagePlus v-else class="h-5 w-5" /></span><span class="min-w-0"><span class="block text-sm font-medium text-fg">Seleccionar imagen</span><span class="block text-xs text-muted-fg">PNG, JPEG o WEBP, hasta 2 MB</span><input type="file" accept="image/png,image/jpeg,image/webp" class="mt-2 block w-full text-xs text-muted-fg file:mr-3 file:rounded-md file:border-0 file:bg-surface-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg" @change="onLogoSelected" /></span></span></label>
-              <AppInput v-model="companyForm.commercialName" label="Nombre comercial" required /><AppInput v-model="companyForm.name" label="Razon social" required /><AppInput v-model="companyForm.nit" label="NIT" required /><AppInput v-model="companyForm.nrc" label="NRC" required /><AppInput v-model="companyForm.commercialLine1" label="Giro" /><AppInput v-model="companyForm.phone" label="Telefono" /><AppInput v-model="companyForm.email" label="Correo" type="email" /><AppInput v-model="companyForm.webSite" label="Sitio web" /><AppInput v-model="companyForm.address" class="sm:col-span-2" label="Direccion" required />
+              <AppInput v-model="companyForm.commercialName" label="Nombre comercial" required /><AppInput v-model="companyForm.name" label="Razon social" required /><AppInput v-model="companyForm.nit" label="NIT" required /><AppInput v-model="companyForm.nrc" label="NRC" required /><AppInput v-model="companyForm.commercialLine1" label="Giro" /><AppInput v-model="companyForm.activityCode" label="Codigo de actividad (MH)" placeholder="Ej. 47522" /><AppInput v-model="companyForm.phone" label="Telefono" /><AppInput v-model="companyForm.email" label="Correo" type="email" /><AppInput v-model="companyForm.webSite" label="Sitio web" /><AppInput v-model="companyForm.address" class="sm:col-span-2" label="Direccion" required />
               <label class="text-sm font-medium text-fg">Departamento<select v-model="companyForm.departmentId" class="field-control" required @change="onDepartmentChange(companyForm)"><option disabled value="">Seleccionar</option><option v-for="department in catalogs.departments" :key="department.id" :value="String(department.id)">{{ department.name }}</option></select></label>
               <label class="text-sm font-medium text-fg">Municipio<select v-model="companyForm.municipalityId" class="field-control" required @change="onMunicipalityChange(companyForm)"><option disabled value="">Seleccionar</option><option v-for="municipality in companyMunicipalities" :key="municipality.id" :value="String(municipality.id)">{{ municipality.name }}</option></select></label>
               <label class="text-sm font-medium text-fg">Distrito<select v-model="companyForm.districtId" class="field-control" required><option disabled value="">Seleccionar</option><option v-for="district in companyDistricts" :key="district.id" :value="String(district.id)">{{ district.name }}</option></select></label>

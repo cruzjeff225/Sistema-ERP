@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Ban, Plus, Printer } from 'lucide-vue-next';
+import { Ban, FileJson, FileText, Plus, Printer } from 'lucide-vue-next';
 import AdminLayout from '../layouts/AdminLayout.vue';
 import AppBadge from '../components/base/AppBadge.vue';
 import AppButton from '../components/base/AppButton.vue';
@@ -10,6 +10,7 @@ import PageHeader from '../components/base/PageHeader.vue';
 import SaleReceipt from '../components/sales/SaleReceipt.vue';
 import { usePermissions } from '../composables/usePermissions';
 import { activeCompanyId } from '../services/company-context';
+import { downloadError } from '../services/inventory.service';
 import { salesApi, type SaleDetail } from '../services/sales.service';
 import { useFeedbackStore } from '../stores/feedback.store';
 import { getApiErrorMessage } from '../utils/api-error';
@@ -39,6 +40,19 @@ async function voidSale(reason: string) {
   finally { busy.value = false; }
 }
 
+const downloading = ref(false);
+async function download(format: 'pdf' | 'json') {
+  if (!sale.value || downloading.value) return;
+  downloading.value = true;
+  try {
+    const file = await salesApi.invoice(sale.value.id, format);
+    const url = URL.createObjectURL(file.blob), link = document.createElement('a');
+    link.href = url; link.download = file.name; link.click();
+    URL.revokeObjectURL(url);
+  } catch (cause) { feedback.error(await downloadError(cause, 'No se pudo descargar la factura.')); }
+  finally { downloading.value = false; }
+}
+
 const print = () => window.print();
 watch([activeCompanyId, () => route.params.id], load, { immediate: true });
 onBeforeUnmount(() => { version++; });
@@ -50,9 +64,11 @@ onBeforeUnmount(() => { version++; });
       <PageHeader :title="sale ? `Venta ${sale.code}` : 'Venta'" :description="sale ? `${dateTime(sale.saleDate)} · ${sale.branch.name} · atendió ${sale.seller}` : undefined">
         <template #actions>
           <template v-if="sale">
+            <AppButton :disabled="downloading" @click="download('pdf')"><FileText class="h-4 w-4" />Factura PDF</AppButton>
+            <AppButton variant="outline" :disabled="downloading" @click="download('json')"><FileJson class="h-4 w-4" />JSON</AppButton>
             <AppButton variant="outline" @click="print"><Printer class="h-4 w-4" />Imprimir comprobante</AppButton>
             <AppButton v-if="sale.status === 'COMPLETED' && can('sales.void')" variant="danger-outline" @click="voidError = ''; voiding = true"><Ban class="h-4 w-4" />Anular venta</AppButton>
-            <RouterLink v-if="can('sales.create')" to="/sales/new"><AppButton><Plus class="h-4 w-4" />Nueva venta</AppButton></RouterLink>
+            <RouterLink v-if="can('sales.create')" to="/sales/new"><AppButton variant="outline"><Plus class="h-4 w-4" />Nueva venta</AppButton></RouterLink>
           </template>
         </template>
       </PageHeader>

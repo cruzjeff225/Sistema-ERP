@@ -1,13 +1,14 @@
-import { Body, Controller, Get, Headers, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseIntPipe, Patch, Post, Query, StreamableFile } from '@nestjs/common';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CompanyScopeService } from '../../common/services/company-scope.service';
 import { AuthenticatedUser, CurrentUser } from '../auth/presentation/decorators/current-user.decorator';
+import { DteService } from './dte/dte.service';
 import { AssignPriceDto, CampaignDto, CampaignStatusDto, CreateSaleDto, PriceQueryDto, SaleQueryDto, SellableQueryDto, VoidSaleDto } from './sales.dto';
 import { SalesService } from './sales.service';
 
 @Controller('sales')
 export class SalesController {
-  constructor(private readonly service: SalesService, private readonly scope: CompanyScopeService) {}
+  constructor(private readonly service: SalesService, private readonly scope: CompanyScopeService, private readonly dte: DteService) {}
 
   // Las rutas fijas van antes de ':id'.
   @Get('catalogs') @RequirePermissions('sales.view')
@@ -35,6 +36,16 @@ export class SalesController {
   async create(@Body() dto: CreateSaleDto, @CurrentUser() user: AuthenticatedUser, @Headers('x-company-id') header?: string) { return { data: await this.service.create(await this.scope.resolve(user, header), user.sub, dto) }; }
   @Get(':id') @RequirePermissions('sales.view')
   async detail(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser, @Headers('x-company-id') header?: string) { return { data: await this.service.sale(await this.scope.resolve(user, header), id) }; }
+  @Get(':id/dte/json') @RequirePermissions('sales.view')
+  async dteJson(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser, @Headers('x-company-id') header?: string) {
+    const file = await this.dte.json(await this.scope.resolve(user, header), id);
+    return new StreamableFile(file.content, { type: 'application/json', disposition: `attachment; filename="${file.filename}"` });
+  }
+  @Get(':id/dte/pdf') @RequirePermissions('sales.view')
+  async dtePdf(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthenticatedUser, @Headers('x-company-id') header?: string) {
+    const file = await this.dte.pdf(await this.scope.resolve(user, header), id);
+    return new StreamableFile(file.content, { type: 'application/pdf', disposition: `attachment; filename="${file.filename}"` });
+  }
   @Post(':id/void') @RequirePermissions('sales.void')
   async void(@Param('id', ParseIntPipe) id: number, @Body() dto: VoidSaleDto, @CurrentUser() user: AuthenticatedUser, @Headers('x-company-id') header?: string) { return { data: await this.service.voidSale(await this.scope.resolve(user, header), user.sub, id, dto) }; }
 }

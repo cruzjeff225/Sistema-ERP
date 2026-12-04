@@ -361,6 +361,8 @@ model Company {
   commercialName  String    @map("commercial_name")
   nit             String    @unique
   nrc             String    @unique
+  /// Código de actividad económica del Ministerio de Hacienda, para los documentos tributarios.
+  activityCode    String?   @map("activity_code")
   commercialLine1 String?   @map("commercial_line_1")
   commercialLine2 String?   @map("commercial_line_2")
   commercialLine3 String?   @map("commercial_line_3")
@@ -1050,6 +1052,7 @@ model Sale {
   customer Customer?     @relation(fields: [customerId], references: [id])
   items    SaleItem[]
   payments SalePayment[]
+  document SaleDocument?
 
   @@unique([companyId, code])
   @@unique([companyId, requestId])
@@ -1084,6 +1087,23 @@ model SaleItem {
   @@index([productId])
   @@index([campaignId])
   @@map("sale_details")
+}
+
+/// Factura electrónica de la venta. Se guarda tal como se emitió; no se transmite a Hacienda.
+model SaleDocument {
+  id             Int      @id @default(autoincrement()) @map("id_sale_document")
+  saleId         Int      @unique @map("id_sale")
+  companyId      Int      @map("id_company")
+  branchId       Int      @map("id_branch")
+  generationCode String   @unique @map("generation_code")
+  controlNumber  String   @map("control_number")
+  content        Json
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  sale Sale @relation(fields: [saleId], references: [id])
+
+  @@unique([companyId, controlNumber])
+  @@map("sale_documents")
 }
 
 model SalePayment {

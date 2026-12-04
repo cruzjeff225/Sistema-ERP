@@ -564,6 +564,7 @@ export class OrganizationService {
       commercialName: dto.commercialName,
       nit: dto.nit,
       nrc: dto.nrc,
+      activityCode: dto.activityCode,
       commercialLine1: dto.commercialLine1,
       commercialLine2: dto.commercialLine2,
       commercialLine3: dto.commercialLine3,

@@ -23,6 +23,10 @@ export class CreateCompanyDto {
   nrc: string;
 
   @IsOptional()
+  @Matches(/^(\d{5,6})?$/, { message: "El codigo de actividad economica debe tener 5 o 6 digitos" })
+  activityCode?: string;
+
+  @IsOptional()
   @IsString()
   commercialLine1?: string;
 

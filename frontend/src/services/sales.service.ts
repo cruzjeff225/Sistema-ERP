@@ -45,6 +45,12 @@ export const salesApi = {
   setCampaignStatus: async (id: number, isActive: boolean) => { await http.patch(`/sales/campaigns/${id}/status`, { isActive }, config()); },
   list: (params: Record<string, unknown>) => get<SalePage>('', params),
   detail: (id: number) => get<SaleDetail>(`/${id}`),
+  /** Factura electrónica de la venta; el nombre del archivo es el código de generación. */
+  invoice: async (id: number, format: 'pdf' | 'json') => {
+    const response = await http.get(`/sales/${id}/dte/${format}`, { ...config(), responseType: 'blob' });
+    const name = /filename="([^"]+)"/.exec(String(response.headers['content-disposition'] ?? ''))?.[1] ?? `factura-${id}.${format}`;
+    return { blob: response.data as Blob, name };
+  },
   create: (body: unknown) => post<SaleDetail>('', body),
   voidSale: (id: number, reason: string) => post<SaleDetail>(`/${id}/void`, { reason }),
 };

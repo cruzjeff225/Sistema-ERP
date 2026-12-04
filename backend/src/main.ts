@@ -33,6 +33,8 @@ async function bootstrap() {
   app.enableCors({
     origin: policy.allowedOrigins,
     credentials: true,
+    // El navegador necesita leer el nombre del archivo de las descargas (factura JSON y PDF).
+    exposedHeaders: ["Content-Disposition"],
   });
 
   app.setGlobalPrefix("api");
