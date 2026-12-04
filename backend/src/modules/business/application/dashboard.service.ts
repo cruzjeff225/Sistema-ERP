@@ -31,7 +31,7 @@ export class DashboardService {
       this.prisma.inventoryStock.findMany({ include: { product: true, location: true } }),
       this.prisma.sale.aggregate({ _sum: { total: true }, _count: true }),
       this.prisma.purchase.aggregate({ _sum: { total: true }, _count: true }),
-      this.prisma.sale.findMany({ take: 5, orderBy: { createdAt: "desc" }, include: { customer: true } }),
+      this.prisma.sale.findMany({ take: 5, orderBy: { saleDate: "desc" }, include: { customer: true } }),
       this.prisma.inventoryStock.findMany({
         where: { quantity: { lte: 5 } },
         take: 8,

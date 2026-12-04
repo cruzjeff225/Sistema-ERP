@@ -18,6 +18,7 @@ import { ProductsModule } from "./modules/products/products.module";
 import { PurchasesModule } from "./modules/purchases/purchases.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { CustomersModule } from "./modules/customers/customers.module";
+import { SalesModule } from "./modules/sales/sales.module";
 import { JwtAuthGuard } from "./modules/auth/presentation/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 import { HealthController } from './health.controller';
@@ -56,6 +57,7 @@ import { HealthController } from './health.controller';
     PurchasesModule,
     InventoryModule,
     CustomersModule,
+    SalesModule,
     TrashModule,
   ],
   providers: [

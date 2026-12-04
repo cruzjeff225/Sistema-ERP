@@ -108,19 +108,6 @@ export class BusinessController {
     return this.wrap("Cotización registrada correctamente", this.businessService.createQuotation(dto, user.sub));
   }
 
-  @RequirePermissions(BUSINESS_PERMISSIONS.SALES_VIEW)
-  @Get("sales")
-  sales() {
-    return this.wrap("Ventas obtenidas correctamente", this.businessService.sales());
-  }
-
-  @RequirePermissions(BUSINESS_PERMISSIONS.SALES_CREATE)
-  @Post("sales")
-  @ApiOperation({ summary: "Registrar venta y descontar inventario" })
-  createSale(@Body() dto: any, @CurrentUser() user: AuthenticatedUser) {
-    return this.wrap("Venta registrada correctamente", this.businessService.createSale(dto, user.sub));
-  }
-
   @RequirePermissions(BUSINESS_PERMISSIONS.TRANSFERS_VIEW)
   @Get("transfers")
   transfers() {

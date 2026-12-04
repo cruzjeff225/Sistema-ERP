@@ -43,13 +43,13 @@ const MODULES = [
   "inventory",
   "trash",
   "customers",
+  "sales",
 ] as const;
 
 type ModuleName = (typeof MODULES)[number];
 
 const REMOVED_MODULES = [
   "quotations",
-  "sales",
   "transfers",
   "vehicles",
   "drivers",
@@ -71,8 +71,6 @@ const REMOVED_PERMISSION_ACTIONS = [
   "inventory.update",
   "quotations.view",
   "quotations.create",
-  "sales.view",
-  "sales.create",
   "transfers.view",
   "transfers.create",
   "vehicles.view",
@@ -104,6 +102,12 @@ const PERMISSIONS: Array<{
   ["inventory.transfer", "Gestionar traslados", "Despachar y recibir traslados entre almacenes", "inventory"],
   ["inventory.kardex.view", "Consultar Kardex", "Historial de movimientos por producto y lote", "inventory"],
   ["inventory.cost.view", "Consultar costo promedio y valoración", "Costo promedio ponderado y valor del inventario", "inventory"],
+  ["sales.view", "Consultar ventas", "Historial, detalle y comprobante de ventas", "sales"],
+  ["sales.create", "Registrar ventas", "Vender, cobrar y entregar en el momento", "sales"],
+  ["sales.void", "Anular ventas", "Anular una venta con motivo y devolver la mercancía al inventario", "sales"],
+  ["sales.prices.view", "Consultar precios y ganancias", "Costos, porcentajes de ganancia y precios de venta", "sales"],
+  ["sales.prices.assign", "Asignar precios de venta", "Definir el porcentaje de ganancia de cada producto", "sales"],
+  ["sales.campaigns.manage", "Gestionar campañas de descuento", "Crear, activar y desactivar campañas", "sales"],
   ["customers.view", "Consultar clientes", "Directorio comercial de la empresa", "customers"],
   ["customers.create", "Registrar clientes", "Crear clientes para operaciones de venta", "customers"],
   ["customers.update", "Actualizar clientes", "Editar contacto y ubicación de clientes", "customers"],

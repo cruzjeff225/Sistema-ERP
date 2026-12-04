@@ -20,6 +20,7 @@ export type ExportRow = {
   lot: { lotCode: string } | null;
   location: { code: string; warehouse: { name: string } } | null;
   user: { username: string } | null;
+  sale?: { code: string; customerName: string } | null;
 };
 export type ExportBook = {
   product: { sku: string; internalCode: string; name: string; presentation: string | null; description: string | null; purchaseUnit: { name: string }; category: { name: string }; subcategory: { name: string } };
@@ -64,7 +65,7 @@ const origin = (row: ExportRow) => {
     case 'opening': return 'Saldo inicial del inventario';
     case 'adjustment': return row.reason ? `Ajuste de inventario · ${row.reason}` : 'Ajuste de inventario';
     case 'retaceo': return 'Costo final por retaceo';
-    case 'sale': return `Venta ${row.referenceId ?? ''}`.trim();
+    case 'sale': return row.sale ? `${row.movementType === 'REVERSAL' ? 'Anulación de venta' : 'Venta'} ${row.sale.code} · ${row.sale.customerName}` : `Venta ${row.referenceId ?? ''}`.trim();
     default: return row.reason || row.referenceType;
   }
 };

@@ -58,13 +58,6 @@ export class BusinessService {
     });
   }
 
-  sales() {
-    return this.prisma.sale.findMany({
-      include: { customer: true, branch: true, items: { include: { product: true } } },
-      orderBy: { createdAt: "desc" },
-    });
-  }
-
   transfers() {
     return this.prisma.transfer.findMany({
       include: { items: { include: { product: true } } },
@@ -228,41 +221,6 @@ export class BusinessService {
       include: { customer: true, branch: true, items: true },
     });
     await this.audit("quotations", "CREATE", data.id, null, data, userId);
-    return data;
-  }
-
-  async createSale(dto: any, userId?: number) {
-    const items = this.normalizeItems(dto.items, "unitPrice", true);
-    const total = this.total(items, "unitPrice");
-    const companyId = await this.legacyCompanyId();
-    // La venta y su salida de inventario se confirman juntas: si falta existencia no queda ninguna de las dos.
-    const data = await companyTransaction(this.prisma, companyId, async (tx) => {
-      const sale = await tx.sale.create({
-        data: {
-          customerId: Number(dto.customerId),
-          branchId: Number(dto.branchId),
-          documentNumber: dto.documentNumber,
-          total,
-          items: {
-            create: items.map((item) => ({
-              productId: item.productId,
-              locationId: item.locationId!,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice!,
-              lineTotal: item.quantity * item.unitPrice!,
-            })),
-          },
-        },
-        include: { customer: true, branch: true, items: true },
-      });
-      for (const item of sale.items) {
-        const location = await tx.location.findFirst({ where: { id: item.locationId, warehouse: { branchId: sale.branchId } }, select: { id: true } });
-        if (!location) throw new BadRequestException("La ubicación no pertenece a la sucursal que entrega");
-        await this.stockService.take(tx, companyId, userId ?? 0, { productId: item.productId, locationId: item.locationId, quantity: item.quantity, type: "SALE", key: `sale:${item.id}`, reason: `Venta ${sale.documentNumber}`, reference: { type: "sale", id: sale.id } });
-      }
-      return sale;
-    });
-    await this.audit("sales", "CREATE", data.id, null, data, userId);
     return data;
   }
 

@@ -392,6 +392,9 @@ model Company {
   purchases          Purchase[]
   retaceos           Retaceo[]
   costAverages       InventoryCostAverage[]
+  sales             Sale[]
+  productPrices     ProductPrice[]
+  discountCampaigns DiscountCampaign[]
 
   @@index([departmentId])
   @@index([municipalityId])
@@ -669,6 +672,8 @@ model Product {
   purchaseQuotationDetails PurchaseQuotationDetail[]
   purchaseOrderDetails     PurchaseOrderDetail[]
   retaceoDetails           RetaceoDetail[]
+  prices        ProductPrice[]
+  campaignItems DiscountCampaignItem[]
 
   @@unique([companyId, sku])
   @@unique([companyId, internalCode])
@@ -692,6 +697,7 @@ model ProductCategory {
 
   subcategories ProductSubcategory[]
   products      Product[]
+  campaignItems DiscountCampaignItem[]
 
   @@map("categories")
 }
@@ -1016,40 +1022,149 @@ model QuotationItem {
   @@map("quotation_items")
 }
 
+/// Venta de mostrador: se cobra y se entrega en el mismo momento.
 model Sale {
-  id             Int      @id @default(autoincrement()) @map("id_sale")
-  customerId     Int      @map("id_customer")
-  branchId       Int      @map("id_branch")
-  documentNumber String   @unique @map("document_number")
-  status         String   @default("COMPLETED")
-  total          Decimal  @default(0) @db.Decimal(12, 2)
-  createdAt      DateTime @default(now()) @map("created_at")
+  id           Int       @id @default(autoincrement()) @map("id_sale")
+  code         String    @map("sale_code")
+  companyId    Int       @map("id_company")
+  branchId     Int       @map("id_branch")
+  /// Vacío cuando se vende a un consumidor final sin registrarlo.
+  customerId   Int?      @map("id_customer")
+  customerName String    @map("customer_name")
+  userId       Int       @map("id_user")
+  /// Referencia única de la operación; enlaza la venta con sus movimientos de inventario.
+  requestId    String    @map("request_id")
+  saleDate     DateTime  @default(now()) @map("sale_date")
+  subtotal     Decimal   @db.Decimal(14, 2)
+  discount     Decimal   @default(0) @db.Decimal(14, 2)
+  tax          Decimal   @db.Decimal(14, 2)
+  total        Decimal   @db.Decimal(14, 2)
+  /// COMPLETED | VOIDED
+  status       String    @default("COMPLETED")
+  voidedAt     DateTime? @map("voided_at")
+  voidedBy     Int?      @map("voided_by")
+  voidReason   String?   @map("void_reason")
 
-  customer Customer   @relation(fields: [customerId], references: [id])
-  branch   Branch     @relation(fields: [branchId], references: [id])
+  company  Company       @relation(fields: [companyId], references: [id])
+  branch   Branch        @relation(fields: [branchId], references: [id])
+  customer Customer?     @relation(fields: [customerId], references: [id])
   items    SaleItem[]
+  payments SalePayment[]
 
-  @@index([customerId])
+  @@unique([companyId, code])
+  @@unique([companyId, requestId])
+  @@index([companyId, saleDate])
   @@index([branchId])
+  @@index([customerId])
   @@map("sales")
 }
 
 model SaleItem {
-  id         Int     @id @default(autoincrement()) @map("id_sale_item")
-  saleId     Int     @map("id_sale")
-  productId  Int     @map("id_product")
-  locationId Int     @map("id_location")
-  quantity   Int
-  unitPrice  Decimal @map("unit_price") @db.Decimal(12, 2)
-  lineTotal  Decimal @map("line_total") @db.Decimal(12, 2)
+  id              Int     @id @default(autoincrement()) @map("id_sale_detail")
+  saleId          Int     @map("id_sale")
+  productId       Int     @map("id_product")
+  quantity        Decimal @db.Decimal(12, 2)
+  /// Precio unitario sin IVA y antes del descuento, congelado al vender.
+  unitPrice       Decimal @map("unit_price") @db.Decimal(12, 2)
+  campaignId      Int?    @map("id_discount_campaign")
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  discountAmount  Decimal @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  /// Importe de la línea después del descuento y sin IVA.
+  subtotal        Decimal @db.Decimal(14, 2)
+  taxAmount       Decimal @map("tax_amount") @db.Decimal(14, 2)
+  total           Decimal @db.Decimal(14, 2)
+  /// Costo promedio con el que salió la mercancía.
+  unitCost        Decimal @default(0) @map("unit_cost") @db.Decimal(14, 4)
 
-  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id])
+  sale     Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product  Product           @relation(fields: [productId], references: [id])
+  campaign DiscountCampaign? @relation(fields: [campaignId], references: [id])
+
+  @@unique([saleId, productId])
+  @@index([productId])
+  @@index([campaignId])
+  @@map("sale_details")
+}
+
+model SalePayment {
+  id                Int      @id @default(autoincrement()) @map("id_sale_payment")
+  saleId            Int      @map("id_sale")
+  /// CASH | CARD | TRANSFER
+  method            String
+  amount            Decimal  @db.Decimal(14, 2)
+  receivedAmount    Decimal? @map("received_amount") @db.Decimal(14, 2)
+  changeAmount      Decimal? @map("change_amount") @db.Decimal(14, 2)
+  reference         String?
+  cardBrand         String?  @map("card_brand")
+  /// Solo los últimos 4 dígitos: el pago con tarjeta es simulado y no guarda datos sensibles.
+  cardLast4         String?  @map("card_last4")
+  authorizationCode String?  @map("authorization_code")
+  /// APPROVED | REVERSED
+  status            String   @default("APPROVED")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([saleId])
+  @@map("sale_payments")
+}
+
+/// Historial de precios de venta: costo base + porcentaje de ganancia. El vigente no tiene fecha de cierre.
+model ProductPrice {
+  id            Int       @id @default(autoincrement()) @map("id_product_price")
+  companyId     Int       @map("id_company")
+  productId     Int       @map("id_product")
+  costBase      Decimal   @map("cost_base") @db.Decimal(14, 4)
+  profitPercent Decimal   @map("profit_percent") @db.Decimal(7, 2)
+  /// Precio unitario sin IVA.
+  price         Decimal   @db.Decimal(12, 2)
+  validFrom     DateTime  @default(now()) @map("valid_from")
+  validTo       DateTime? @map("valid_to")
+  userId        Int       @map("id_user")
+
+  company Company @relation(fields: [companyId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([companyId, productId, validTo])
   @@index([productId])
-  @@index([locationId])
-  @@map("sale_items")
+  @@map("product_prices")
+}
+
+model DiscountCampaign {
+  id        Int      @id @default(autoincrement()) @map("id_discount_campaign")
+  companyId Int      @map("id_company")
+  name      String
+  percent   Decimal  @map("discount_percent") @db.Decimal(5, 2)
+  startsAt  DateTime @map("starts_at")
+  endsAt    DateTime @map("ends_at")
+  /// ALL | CATEGORY | PRODUCTS
+  scope     String
+  isActive  Boolean  @default(true) @map("is_active")
+  userId    Int      @map("id_user")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  company   Company                @relation(fields: [companyId], references: [id])
+  items     DiscountCampaignItem[]
+  saleItems SaleItem[]
+
+  @@index([companyId, isActive, startsAt, endsAt])
+  @@map("discount_campaigns")
+}
+
+model DiscountCampaignItem {
+  id         Int  @id @default(autoincrement()) @map("id_campaign_item")
+  campaignId Int  @map("id_discount_campaign")
+  categoryId Int? @map("id_category")
+  productId  Int? @map("id_product")
+
+  campaign DiscountCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  category ProductCategory? @relation(fields: [categoryId], references: [id])
+  product  Product?         @relation(fields: [productId], references: [id])
+
+  @@index([campaignId])
+  @@index([categoryId])
+  @@index([productId])
+  @@map("discount_campaign_items")
 }
 
 model Transfer {

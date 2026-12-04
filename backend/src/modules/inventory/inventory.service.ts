@@ -178,6 +178,8 @@ export class InventoryService {
     const openingQuantity = qty ? (qty._sum.quantityIn ?? ZERO).sub(qty._sum.quantityOut ?? ZERO) : ZERO;
     const openingValue = (inValue?._sum.totalCost ?? ZERO).sub(outValue?._sum.totalCost ?? ZERO);
     const rows = await this.prisma.inventoryMovement.findMany({ where, include: this.kardexInclude, orderBy: [{ movementDate: 'asc' }, { id: 'asc' }] });
+    const saleIds = [...new Set(rows.flatMap(row => row.referenceType === 'sale' && row.referenceId ? [row.referenceId] : []))];
+    const sales = new Map((saleIds.length ? await this.prisma.sale.findMany({ where: { companyId, id: { in: saleIds } }, select: { id: true, code: true, customerName: true } }) : []).map(sale => [sale.id, sale]));
     let runningQuantity = openingQuantity, runningValue = openingValue;
     let runningAverage = openingQuantity.gt(0) ? openingValue.div(openingQuantity).toDecimalPlaces(4) : ZERO;
     const all = rows.map((row, index) => {
@@ -188,7 +190,10 @@ export class InventoryService {
       // Costo promedio resultante de la operación; sin existencias conserva el último.
       if (runningQuantity.gt(0)) runningAverage = runningValue.div(runningQuantity).toDecimalPlaces(4);
       const purchase = row.lot?.purchaseItem?.purchase ?? null;
+      // El código en el motivo confirma que el movimiento nació de esa venta y no de una referencia escrita a mano.
+      const sale = row.referenceType === 'sale' && row.referenceId ? sales.get(row.referenceId) : undefined;
       return { ...row, sequence: index + 1, runningQuantity, runningValue, runningAverage,
+        sale: sale && row.reason?.includes(sale.code) ? sale : null,
         entryCost: exit ? null : row.totalCost, exitCost: exit ? row.totalCost : null,
         costAdjustment: row.quantityIn.isZero() && row.quantityOut.isZero(),
         supportDocument: row.referenceType === 'purchase_detail' && purchase ? { number: purchase.supplierInvoiceNumber ?? purchase.documentNumber, supplierInvoiceNumber: purchase.supplierInvoiceNumber, supplierInvoiceDate: purchase.supplierInvoiceDate, receipt: purchase.documentNumber, receiptId: purchase.id, fiscalDocumentMissing: !purchase.supplierInvoiceNumber?.trim() } : null,
@@ -620,6 +625,8 @@ export class InventoryService {
       if (prior.lotId !== dto.lotId || prior.locationId !== dto.locationId || !prior.quantityIn.eq(quantity) || prior.reason !== dto.reason) throw new ConflictException('La referencia ya fue usada para otro movimiento');
       return prior;
     }
+    // Una venta anulada ya devolvió todo al inventario; una devolución encima duplicaría las existencias.
+    if (dto.saleId && await tx.sale.count({ where: { id: dto.saleId, companyId, status: 'VOIDED' } })) throw new ConflictException('Esa venta está anulada: sus productos ya volvieron al inventario');
     const lot = await tx.inventoryLot.findFirst({ where: { id: dto.lotId, product: { companyId }, status: { notIn: ['CANCELLED', 'PENDING_PLACEMENT'] } } });
     if (!lot) throw new NotFoundException('Lote no disponible');
     const place = await this.place(tx, companyId, dto.locationId, true);
@@ -661,7 +668,16 @@ export class InventoryService {
    * Todo ocurre en la transacción de quien llama; si una línea no alcanza, no se descuenta nada.
    */
   deliverSale(companyId: number, userId: number, dto: SaleDeliveryDto) {
-    return purchaseTransaction(this.prisma, companyId, tx => this.deliverIn(tx, companyId, userId, dto));
+    return purchaseTransaction(this.prisma, companyId, async tx => {
+      // Las ventas del módulo de Ventas descuentan su inventario al cobrarse; no se les agrega otra salida a mano.
+      if (dto.saleId && await tx.sale.count({ where: { id: dto.saleId, companyId } })) throw new ConflictException('Esa venta ya descontó su inventario desde el módulo de Ventas');
+      return this.deliverIn(tx, companyId, userId, dto);
+    });
+  }
+
+  /** La misma salida, dentro de una transacción que ya abrió quien llama (la venta cobra y descuenta de una sola vez). */
+  deliverWithin(tx: Tx, companyId: number, userId: number, dto: SaleDeliveryDto) {
+    return this.deliverIn(tx, companyId, userId, dto);
   }
 
   private async deliverIn(tx: Tx, companyId: number, userId: number, dto: SaleDeliveryDto) {
@@ -701,23 +717,29 @@ export class InventoryService {
   /** Anular una entrega ya registrada no borra nada: cada salida recibe su movimiento compensatorio en el mismo lote y espacio. */
   reverseSale(companyId: number, userId: number, dto: SaleReversalDto) {
     return purchaseTransaction(this.prisma, companyId, async tx => {
-      const originals = await tx.inventoryMovement.findMany({ where: { key: { startsWith: `sale:${companyId}:${dto.requestId.toLowerCase()}:`, mode: 'insensitive' } }, orderBy: { id: 'asc' } });
-      if (!originals.length) throw new NotFoundException('No hay una entrega registrada con esa referencia');
-      const compensations = [];
-      for (const original of originals) {
-        const key = `salerev:${original.id}`;
-        const done = await tx.inventoryMovement.findUnique({ where: { key } });
-        if (done) { compensations.push(done); continue; }
-        const place = await this.place(tx, companyId, original.locationId!, false);
-        const quantity = original.quantityOut;
-        const balance = await this.moveStock(tx, original.productId, original.lotId!, place.id, quantity);
-        await this.saveCost(tx, companyId, original.productId, applyEntry(await this.costOf(tx, companyId, original.productId), quantity, original.unitCost));
-        const movement = await this.record(tx, userId, { productId: original.productId, lotId: original.lotId, place, warehouseId: place.warehouseId, type: 'REVERSAL', quantityIn: quantity, unitCost: original.unitCost, key, reason: dto.reason, reference: { type: 'sale', id: original.referenceId }, balance });
-        await this.audit.record(tx, { controller: 'inventory', action: 'REVERSE_SALE', recordId: movement.id, originalData: { companyId, original: original.id }, modifiedData: { companyId, ...movement }, userId });
-        compensations.push(movement);
-      }
-      return compensations;
+      // Revertir solo el inventario dejaría la venta como cobrada: esas se anulan desde Ventas.
+      if (await tx.sale.count({ where: { companyId, requestId: dto.requestId.toLowerCase() } })) throw new ConflictException('Esa entrega pertenece a una venta: anúlela desde Ventas');
+      return this.reverseWithin(tx, companyId, userId, dto);
     });
+  }
+
+  async reverseWithin(tx: Tx, companyId: number, userId: number, dto: SaleReversalDto) {
+    const originals = await tx.inventoryMovement.findMany({ where: { key: { startsWith: `sale:${companyId}:${dto.requestId.toLowerCase()}:`, mode: 'insensitive' } }, orderBy: { id: 'asc' } });
+    if (!originals.length) throw new NotFoundException('No hay una entrega registrada con esa referencia');
+    const compensations = [];
+    for (const original of originals) {
+      const key = `salerev:${original.id}`;
+      const done = await tx.inventoryMovement.findUnique({ where: { key } });
+      if (done) { compensations.push(done); continue; }
+      const place = await this.place(tx, companyId, original.locationId!, false);
+      const quantity = original.quantityOut;
+      const balance = await this.moveStock(tx, original.productId, original.lotId!, place.id, quantity);
+      await this.saveCost(tx, companyId, original.productId, applyEntry(await this.costOf(tx, companyId, original.productId), quantity, original.unitCost));
+      const movement = await this.record(tx, userId, { productId: original.productId, lotId: original.lotId, place, warehouseId: place.warehouseId, type: 'REVERSAL', quantityIn: quantity, unitCost: original.unitCost, key, reason: dto.reason, reference: { type: 'sale', id: original.referenceId }, balance });
+      await this.audit.record(tx, { controller: 'inventory', action: 'REVERSE_SALE', recordId: movement.id, originalData: { companyId, original: original.id }, modifiedData: { companyId, ...movement }, userId });
+      compensations.push(movement);
+    }
+    return compensations;
   }
 
   /** El espacio guarda un solo producto y no puede superar su capacidad nominal. */
